@@ -1,0 +1,101 @@
+name: Build apps
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  mac-intel:
+    runs-on: macos-15-intel
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "13.0"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -r requirements.txt
+      - name: Crear icono (.icns)
+        run: |
+          mkdir icon.iconset
+          for s in 16 32 128 256 512; do
+            sips -z $s $s assets/icon.png --out icon.iconset/icon_${s}x${s}.png
+            sips -z $((s*2)) $((s*2)) assets/icon.png --out icon.iconset/icon_${s}x${s}@2x.png
+          done
+          iconutil -c icns icon.iconset -o assets/icon.icns
+      - name: Build .app
+        run: pyinstaller --windowed --noconfirm --name "Synora Pro" --icon assets/icon.icns --add-data "assets/icon.png:assets" --osx-bundle-identifier com.bmix.synorapro main.py
+      - run: codesign --force --deep --sign - "dist/Synora Pro.app"
+      - run: lipo -archs "dist/Synora Pro.app/Contents/MacOS/Synora Pro"
+      - name: Crear .dmg
+        run: |
+          mkdir dmg && cp -R "dist/Synora Pro.app" dmg/ && ln -s /Applications dmg/Applications
+          hdiutil create -volname "Synora Pro" -srcfolder dmg -ov -format UDZO Synora-Pro-mac-intel.dmg
+      - uses: actions/upload-artifact@v4
+        with: { name: Synora-Pro-mac-intel, path: Synora-Pro-mac-intel.dmg }
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with: { files: Synora-Pro-mac-intel.dmg }
+
+  mac-apple-silicon:
+    runs-on: macos-15
+    continue-on-error: true
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "13.0"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -r requirements.txt
+      - name: Crear icono (.icns)
+        run: |
+          mkdir icon.iconset
+          for s in 16 32 128 256 512; do
+            sips -z $s $s assets/icon.png --out icon.iconset/icon_${s}x${s}.png
+            sips -z $((s*2)) $((s*2)) assets/icon.png --out icon.iconset/icon_${s}x${s}@2x.png
+          done
+          iconutil -c icns icon.iconset -o assets/icon.icns
+      - name: Build .app
+        run: pyinstaller --windowed --noconfirm --name "Synora Pro" --icon assets/icon.icns --add-data "assets/icon.png:assets" --osx-bundle-identifier com.bmix.synorapro main.py
+      - run: codesign --force --deep --sign - "dist/Synora Pro.app"
+      - run: lipo -archs "dist/Synora Pro.app/Contents/MacOS/Synora Pro"
+      - name: Crear .dmg
+        run: |
+          mkdir dmg && cp -R "dist/Synora Pro.app" dmg/ && ln -s /Applications dmg/Applications
+          hdiutil create -volname "Synora Pro" -srcfolder dmg -ov -format UDZO Synora-Pro-apple-silicon.dmg
+      - uses: actions/upload-artifact@v4
+        with: { name: Synora-Pro-apple-silicon, path: Synora-Pro-apple-silicon.dmg }
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with: { files: Synora-Pro-apple-silicon.dmg }
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -r requirements.txt
+      - name: Build .exe
+        run: pyinstaller --windowed --noconfirm --name "Synora Pro" --icon assets/icon.ico --add-data "assets/icon.png;assets" main.py
+      - name: Empaquetar portable .zip
+        run: Compress-Archive -Path "dist/Synora Pro" -DestinationPath Synora-Pro-windows-portable.zip
+      - name: Instalar Inno Setup
+        run: choco install innosetup -y --no-progress
+      - name: Crear instalador
+        run: |
+          $v = (Select-String -Path djsync/__init__.py -Pattern '__version__ = "(.+)"').Matches[0].Groups[1].Value
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "/DAppVer=$v" installer.iss
+      - uses: actions/upload-artifact@v4
+        with: { name: Synora-Pro-Setup, path: installer/Synora-Pro-Setup.exe }
+      - uses: actions/upload-artifact@v4
+        with: { name: Synora-Pro-windows-portable, path: Synora-Pro-windows-portable.zip }
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with: { files: "installer/Synora-Pro-Setup.exe\nSynora-Pro-windows-portable.zip" }

@@ -1,0 +1,12 @@
+__pycache__/
+build/
+dist/
+*.spec
+.venv/
+.DS_Store
+dmg/
+icon.iconset/
+wheels/
+*.dmg
+assets/icon.icns
+installer/
